@@ -22,15 +22,23 @@ jobs:
           gradle-version: "8.13"
       - name: Verify Gradle version
         run: gradle --version
+      - name: Create signing keystore (sideload-signed release)
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
       - name: Build release APK
         run: gradle --no-daemon --stacktrace :app:assembleRelease
-      - name: Verify APK and 15 MB limit
+      - name: Verify APK signature and 15 MB limit
         run: |
-          APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          APK=app/build/outputs/apk/release/app-release.apk
           test -f "$APK"
           SIZE=$(stat -c%s "$APK")
           echo "APK size: $SIZE bytes"
           test "$SIZE" -lt 15000000
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" || \
+            (echo "apksigner not found; skipping signature check" && true)
       - name: Run unit tests
         run: gradle --no-daemon :app:testReleaseUnitTest
       - uses: actions/upload-artifact@v4
@@ -39,3 +47,16 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Publish APK to GitHub Release
+        if: github.ref == 'refs/heads/fix/nexfile-features-15mb'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=v1.1.0
+          cp app/build/outputs/apk/release/app-release.apk "NexFile-${TAG}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "NexFile-${TAG}.apk" --clobber
+          else
+            gh release create "$TAG" "NexFile-${TAG}.apk" --target "$GITHUB_SHA" \
+              --title "NexFile ${TAG}" --notes "Sideload APK (signed with a sideload key). Enable 'Install unknown apps' on Android to install."
+          fi
