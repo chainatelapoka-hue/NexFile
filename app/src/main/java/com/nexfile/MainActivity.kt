@@ -131,7 +131,7 @@ class MainActivity : AppCompatActivity() {
   if(archive==null){toast("Select one ZIP file");return};val dest=folder ?: return
   scope.launch {
    val ok=withContext(Dispatchers.IO){runCatching{ZipInputStream(BufferedInputStream(contentResolver.openInputStream(archive.uri)!!)).use{zip->
-    while(true){val e=zip.nextEntry?:break;val safe=e.name.replace('\\\\','/');require(!safe.startsWith("/")&&safe.split('/').none{it==".."}){"Unsafe ZIP path"}
+    while(true){val e=zip.nextEntry?:break;val safe=e.name.replace('\\','/');require(!safe.startsWith("/")&&safe.split('/').none{it==".."}){"Unsafe ZIP path"}
      val parts=safe.split('/').filter{it.isNotBlank()}
      if(parts.isNotEmpty()){var p=dest;parts.dropLast(1).forEach{part->p=p.findFile(part)?:p.createDirectory(part)?:error("Cannot create directory")}
       if(e.isDirectory)p.createDirectory(parts.last()) else {val f=p.createFile("application/octet-stream",parts.last())?:error("Cannot create file");contentResolver.openOutputStream(f.uri).use{out->zip.copyTo(requireNotNull(out))}}
