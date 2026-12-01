@@ -1,1 +1,3 @@
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-dontwarn org.slf4j.**
+-dontwarn com.hierynomus.**

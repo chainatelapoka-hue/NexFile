@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="12dp" android:background="#FFFFFF">
- <TextView android:id="@+id/icon" android:layout_width="42dp" android:layout_height="42dp" android:gravity="center" android:text="▰" android:textColor="#1677F8" android:textSize="20sp" android:background="#E8F2FF"/>
- <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingStart="12dp">
-  <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#111827" android:textStyle="bold" android:textSize="14sp"/>
-  <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#8290A4" android:textSize="11sp" android:paddingTop="3dp"/>
- </LinearLayout>
- <TextView android:id="@+id/more" android:layout_width="32dp" android:layout_height="42dp" android:gravity="center" android:text="⋮" android:textSize="22sp" android:textColor="#8290A4"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="12dp" android:background="@color/surface">
+<TextView android:id="@+id/icon" android:layout_width="42dp" android:layout_height="42dp" android:gravity="center" android:text="▰" android:textColor="@color/blue" android:textSize="20sp" android:background="@color/blue_soft"/>
+<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingStart="12dp"><TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/ink" android:textStyle="bold" android:textSize="14sp"/><TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/muted" android:textSize="11sp" android:paddingTop="3dp"/></LinearLayout>
+<TextView android:id="@+id/selected" android:layout_width="34dp" android:layout_height="42dp" android:gravity="center" android:text="○" android:textSize="20sp" android:textColor="@color/blue"/><TextView android:id="@+id/more" android:layout_width="28dp" android:layout_height="42dp" android:gravity="center" android:text="⋮" android:textSize="22sp" android:textColor="@color/muted"/>
 </LinearLayout>

@@ -1,7 +1,9 @@
 name: Android APK
 on:
   push:
-    branches: [feature/nexfile-android-app]
+    branches: [feature/nexfile-android-app, fix/nexfile-features-15mb]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,25 +16,26 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Verify Gradle version
+        run: gradle --version
       - name: Build release APK
-        run: gradle --no-daemon :app:assembleRelease
-      - name: Check APK size (strictly under 10 MB)
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
+      - name: Verify APK and 15 MB limit
         run: |
           APK=app/build/outputs/apk/release/app-release-unsigned.apk
           test -f "$APK"
           SIZE=$(stat -c%s "$APK")
           echo "APK size: $SIZE bytes"
-          test "$SIZE" -lt 10000000
+          test "$SIZE" -lt 15000000
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testReleaseUnitTest
       - uses: actions/upload-artifact@v4
         with:
           name: NexFile-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-      - name: Publish GitHub prerelease
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: NexFile build ${{ github.run_number }}
-          prerelease: true
-          files: app/build/outputs/apk/release/*.apk
+          retention-days: 30
