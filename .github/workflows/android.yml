@@ -1,35 +1,73 @@
-name: Android APK
+name: NexFile Android APK
+
 on:
   push:
-    branches: [feature/nexfile-android-app, fix/nexfile-features-15mb]
+    branches:
+      - development/nexfile-v1.2.0
   pull_request:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
           cache: gradle
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - name: Verify Gradle version
-        run: gradle --version
-      - name: Create signing keystore (sideload-signed release)
+
+      - name: Configure persistent release signing key
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          mkdir -p "$HOME/.android"
-          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android \
-            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nexfile-release.jks"
+          echo "NEXFILE_KEYSTORE_PATH=$RUNNER_TEMP/nexfile-release.jks" >> "$GITHUB_ENV"
+          echo "NEXFILE_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "NEXFILE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "NEXFILE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "PERSISTENT_SIGNING=true" >> "$GITHUB_ENV"
+
+      - name: Configure temporary signing key (build validation only)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
+        run: |
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/nexfile-temporary.jks" \
+            -storepass android -alias nexfiletemporary -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=NexFile Temporary Build,O=NexFile,C=BD"
+          echo "NEXFILE_KEYSTORE_PATH=$RUNNER_TEMP/nexfile-temporary.jks" >> "$GITHUB_ENV"
+          echo "NEXFILE_STORE_PASSWORD=android" >> "$GITHUB_ENV"
+          echo "NEXFILE_KEY_ALIAS=nexfiletemporary" >> "$GITHUB_ENV"
+          echo "NEXFILE_KEY_PASSWORD=android" >> "$GITHUB_ENV"
+          echo "PERSISTENT_SIGNING=false" >> "$GITHUB_ENV"
+
       - name: Build release APK
         run: gradle --no-daemon --stacktrace :app:assembleRelease
+
       - name: Verify APK signature and 15 MB limit
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
@@ -37,26 +75,40 @@ jobs:
           SIZE=$(stat -c%s "$APK")
           echo "APK size: $SIZE bytes"
           test "$SIZE" -lt 15000000
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" || \
-            (echo "apksigner not found; skipping signature check" && true)
-      - name: Run unit tests
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          sha256sum "$APK" | tee NexFile-v1.2.0.apk.sha256
+
+      - name: Run release unit tests
         run: gradle --no-daemon :app:testReleaseUnitTest
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: NexFile-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: NexFile-v1.2.0-release-apk
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            NexFile-v1.2.0.apk.sha256
           if-no-files-found: error
           retention-days: 30
-      - name: Publish APK to GitHub Release
-        if: github.ref == 'refs/heads/fix/nexfile-features-15mb'
+
+      - name: Publish GitHub Release
+        if: ${{ github.ref == 'refs/heads/development/nexfile-v1.2.0' && env.PERSISTENT_SIGNING == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=v1.1.0
+          TAG=v1.2.0
           cp app/build/outputs/apk/release/app-release.apk "NexFile-${TAG}.apk"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "NexFile-${TAG}.apk" --clobber
+            gh release upload "$TAG" "NexFile-${TAG}.apk" NexFile-v1.2.0.apk.sha256 --clobber
           else
-            gh release create "$TAG" "NexFile-${TAG}.apk" --target "$GITHUB_SHA" \
-              --title "NexFile ${TAG}" --notes "Sideload APK (signed with a sideload key). Enable 'Install unknown apps' on Android to install."
+            gh release create "$TAG" "NexFile-${TAG}.apk" NexFile-v1.2.0.apk.sha256 \
+              --target "$GITHUB_SHA" --title "NexFile ${TAG}" \
+              --notes "NexFile 1.2.0. Signed with the repository's persistent Android release keystore."
           fi
+
+      - name: Explain release is waiting for persistent signing secrets
+        if: ${{ github.ref == 'refs/heads/development/nexfile-v1.2.0' && env.PERSISTENT_SIGNING != 'true' }}
+        run: |
+          echo "::warning::APK build is for validation only. Add the four ANDROID_* repository secrets to enable a persistent-signature GitHub Release."
