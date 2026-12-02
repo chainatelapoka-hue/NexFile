@@ -94,7 +94,7 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: ${{ github.ref == 'refs/heads/development/nexfile-v1.2.0' && env.PERSISTENT_SIGNING == 'true' }}
+        if: ${{ github.ref == 'refs/heads/development/nexfile-v1.2.0' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -109,6 +109,6 @@ jobs:
           fi
 
       - name: Explain release is waiting for persistent signing secrets
-        if: ${{ github.ref == 'refs/heads/development/nexfile-v1.2.0' && env.PERSISTENT_SIGNING != 'true' }}
+        if: ${{ github.ref == 'refs/heads/development/nexfile-v1.2.0' && secrets.ANDROID_KEYSTORE_BASE64 == '' }}
         run: |
           echo "::warning::APK build is for validation only. Add the four ANDROID_* repository secrets to enable a persistent-signature GitHub Release."
